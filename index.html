@@ -10,7 +10,7 @@
 .tile:before{display:none}.tile img{z-index:0}.tile .rank,.tile .tile-label{z-index:1}
 .soundbar{display:flex;justify-content:space-between;align-items:center;gap:15px;border-top:1px solid var(--line);padding:10px 0 14px;margin-bottom:5px;color:var(--muted);font-size:11px}.soundbar>div{display:flex;align-items:center;gap:10px}.soundbar button{font-size:11px;padding:5px 10px;color:var(--gold)}.soundbar input{width:96px;accent-color:var(--gold)}.soundbar label{font-size:10px}.view-controls label,#turn-label{white-space:nowrap}
 @media(max-width:720px){.topbar{padding-left:12px;padding-right:12px}.brand{font-size:19px;gap:6px;letter-spacing:1px}.brand small{font-size:7px;letter-spacing:1px}.seal{width:30px;height:34px}.topbar nav{gap:3px}.topbar nav button{font-size:9px;padding:7px 6px}.topbar nav #sound{display:inline-block}.soundbar{align-items:flex-start;font-size:10px;gap:8px;flex-wrap:wrap}.soundbar>div{margin-left:auto}.soundbar input{width:80px}.soundbar button{font-size:10px}.coach .text-btn{display:inline-block;padding:5px 0}.view-controls label{display:none}#turn-label{font-size:10px;white-space:normal}.view-controls{flex-shrink:0}}
-</style></head>
+</style><style>#modal:has(#reveal)::backdrop{background:#102723}#modal [hidden]{display:none!important}</style></head>
 <body>
 <header class="topbar"><a class="brand" href="#"><span class="seal">풍</span><span>풍류짝 <small>3D TABLE EDITION</small></span></a><nav aria-label="도움말과 설정"><button id="learn">처음 배우기</button><button id="video">영상 설명서 ↗</button><button id="sound" aria-pressed="false">소리 꺼짐</button></nav></header>
 <main>
@@ -582,12 +582,12 @@
   function prio(type) { return type === 'ron' ? 3 : type === 'pon' ? 2 : 1; }
 
   /* humanChoice: null(패스) | {type:'ron'|'pon'} | {type:'chi', tiles:[a,b]} */
-  function settleClaim(state, humanChoice) {
+  function settleClaim(state, decisions, humans) {
     var claim = state.claim;
     if (!claim) return null;
     var cands = [];
     claim.offers.forEach(function (o) {
-      if (o.seat === 0) {
+      if (o.seat < humans) { var humanChoice=decisions[o.seat];
         if (!humanChoice) return;
         if (humanChoice.type === 'ron' && !o.ron) return;
         if (humanChoice.type === 'pon' && !o.pon) return;
@@ -597,7 +597,7 @@
           });
           if (!okPair) return;
         }
-        cands.push({ seat: 0, type: humanChoice.type, tiles: humanChoice.tiles, dist: o.dist });
+        cands.push({ seat: o.seat, type: humanChoice.type, tiles: humanChoice.tiles, dist: o.dist });
       } else {
         var dec = aiChooseClaim(state, o);
         if (dec) cands.push({ seat: o.seat, type: dec.type, tiles: dec.tiles || null, dist: o.dist });
@@ -803,7 +803,7 @@ const steps=[
  {title:'남이 버린 패로 묶음을 만들 수도 있어요.',text:'같은 패 두 장이 있다면 같은 짝 가져오기가 가능합니다. 순서 짝은 내 직전 차례 사람의 패만 가져올 수 있어요. 가능한 버튼이 나올 때 선택하세요. 자동으로 넘어가지 않으니 천천히 생각해도 됩니다.',tiles:[10,10,10]},
  {title:'완성되면 승리 버튼을 누르세요.',text:'내가 뽑아 완성하면 직접 뽑아 이기기, 남이 버린 패로 완성하면 남 패로 이기기를 누르세요. 결과에서 보너스와 실제 점수 변화를 볼 수 있습니다. 이제 한 판 시작해 볼까요?',tiles:[32,32]}
 ];
-function tile(k,i,disabled=false){return `<button class="tile ${selected===i?'selected':''} ${recommended===i?'recommended':''} ${i===state?.hands[0].length-1&&state?.drawnKind===k?'new-tile':''}" data-index="${i}" data-suit="${M.suitOf(k)}" aria-label="${M.kindName(k)}${i===state?.hands[0].length-1&&state?.drawnKind===k?', 새로 뽑은 패':''}" aria-pressed="${selected===i}" ${disabled?'disabled':''}><img src="${TILE_IMAGES[k]}" alt="" draggable="false">${k<28?`<span class="rank">${M.rankOf(k)}</span>`:''}<span class="tile-label">${M.kindName(k)}</span></button>`}
+function tile(k,i,disabled=false){return `<button class="tile ${selected===i?'selected':''} ${recommended===i?'recommended':''} ${i===state?.hands[me].length-1&&state?.drawnKind===k?'new-tile':''}" data-index="${i}" data-suit="${M.suitOf(k)}" aria-label="${M.kindName(k)}${i===state?.hands[me].length-1&&state?.drawnKind===k?', 새로 뽑은 패':''}" aria-pressed="${selected===i}" ${disabled?'disabled':''}><img src="${TILE_IMAGES[k]}" alt="" draggable="false">${k<28?`<span class="rank">${M.rankOf(k)}</span>`:''}<span class="tile-label">${M.kindName(k)}</span></button>`}
 function mini(k){return `<div class="mini"><img src="${TILE_IMAGES[k]}" alt="${M.kindName(k)}"><span>${M.kindName(k)}</span></div>`}
 function note(s){state.log.push(s);state.log=state.log.slice(-60)}
 const S=window.PungryuSound;
@@ -811,41 +811,121 @@ let lastFeedback='';
 function feedback(){
  const signature=[state.round,state.phase,state.turn,state.wall.length,state.melds.map(m=>m.length).join(','),state.discards.map(d=>d.length).join(',')].join('|');
  if(signature===lastFeedback)return;lastFeedback=signature;
- if(state.phase==='over')S.play(state.result?.type==='win'&&state.result.winner===0?'win':'end');
- else if(state.phase==='claim'&&state.claim.offers.some(o=>o.seat===0))S.play('offer');
- else if(state.phase==='discard'&&state.turn===0)S.play(state.wall.length===83?'start':'turn');
+ if(state.phase==='over')S.play(state.result?.type==='win'&&state.result.winner===me?'win':'end');
+ else if(state.phase==='claim'&&state.claim.offers.some(o=>o.seat===me&&target()===me))S.play('offer');
+ else if(state.phase==='discard'&&state.turn===me)S.play(state.wall.length===83?'start':'turn');
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify({version:1,state}));$('save-status').textContent='이 기기에 저장됨'}catch(e){$('save-status').textContent='저장 불가 · 창을 닫으면 초기화'}}
 function load(){try{let x=JSON.parse(localStorage.getItem(KEY));if(x?.version===1&&x.state?.hands?.length===4&&['draw','discard','claim','over'].includes(x.state.phase))return x.state}catch(e){}return null}
-function fresh(){clearTimeout(timer);state=M.newGame(crypto.getRandomValues(new Uint32Array(1))[0],state);selected=recommended=null;note(`${state.round}판 시작 · 13장씩 받았습니다.`);M.draw(state);note(`나 · ${M.kindName(state.drawnKind)} 뽑기`);render();save();}
-function schedule(){clearTimeout(timer);if(paused||state.phase==='over')return;timer=setTimeout(advance,650)}
-function advance(){if(paused)return;if(state.phase==='draw'){let k=M.draw(state);if(k!=null){note(`${names[state.turn]} · 패 뽑기`);if(state.turn!==0)S.play('draw',k,state.turn);}render();save();if(state.turn!==0)schedule();return}if(state.phase==='discard'&&state.turn!==0){let s=state.turn;if(M.canTsumo(state,s)){M.doTsumo(state,s);note(`${names[s]} · 직접 뽑아 승리`)}else{let k=M.aiDiscard(state,s);M.discard(state,s,k);note(`${names[s]} · ${M.kindName(k)} 버림`);S.play('discard',k,s)}render();save();schedule();return}if(state.phase==='claim'){let offer=state.claim.offers.find(o=>o.seat===0);if(offer)return;let pick=M.settleClaim(state,null);if(pick){note(`${names[pick.seat]} · ${pick.type==='ron'?'남 패로 승리':'묶음 가져오기'}`);if(pick.type!=='ron')S.play('meld',null,pick.seat);}render();save();schedule();}}
-function discard(){if(selected===null||state.phase!=='discard'||state.turn!==0||paused)return;let k=state.hands[0][selected];if(M.discard(state,0,k)){note(`나 · ${M.kindName(k)} 버림`);selected=recommended=null;$('hint-text').textContent='';S.play('discard',k);render();save();schedule()}}
-function claim(choice){if(state.phase!=='claim'||paused)return;let pick=M.settleClaim(state,choice);note(pick?`${names[pick.seat]} · ${pick.type==='ron'?'남 패로 승리':pick.type==='pon'?'같은 짝 가져옴':'순서 짝 가져옴'}`:'가져오지 않고 계속합니다.');selected=recommended=null;render();save();if(pick&&pick.type!=='ron')S.play('meld',null,pick.seat);schedule()}
-function render(){feedback();let human=state.turn===0&&state.phase==='discard',offer=state.phase==='claim'?state.claim.offers.find(o=>o.seat===0):null,over=state.phase==='over';$('wall').innerHTML=`${state.wall.length}<small> 남은 패</small>`;$('round').textContent=`${state.round}번째 판`;$('turn-label').textContent=over?'이번 판 종료':offer?'가져올 수 있는 패가 있어요':human?'내 차례 · 패 하나를 선택하세요':`${names[state.turn]}의 차례`;
- $('seats').innerHTML=[2,3,1,0].map((s,j)=>`<div class="seat ${['top','left','right','bottom'][j]} ${state.turn===s?'active':''}"><div class="seat-label">${names[s]} <small>${state.points[s].toLocaleString()}점 · ${state.hands[s].length}장</small></div><div class="backs" aria-label="숨겨진 손패 ${state.hands[s].length}장">${Array.from({length:state.hands[s].length},()=>'<span class="back"></span>').join('')}</div><div class="seat-meld">${state.melds[s].map(m=>m.tiles.map(M.kindTag).join('·')).join(' / ')}</div></div>`).join('');
+let me=0,count=1,mode='solo',rev=0,votes={},links=[],peer,up,locked=false,ready=false;
+function target(){
+ if(state.phase==='discard'&&state.turn<count)return state.turn;
+ if(state.phase==='claim')return state.claim.offers.find(o=>o.seat<count&&!(o.seat in votes))?.seat;
+}
+function snapshot(i){
+ let p={...state,seed:0,wall:Array(state.wall.length).fill(null),hands:state.hands.map((h,j)=>i===j?h:Array(h.length).fill(null)),drawnKind:i===state.turn?state.drawnKind:null};
+ if(p.claim)p.claim={...p.claim,offers:p.claim.offers.filter(o=>o.seat===i&&target()===i)};
+ return {p,i,count,rev};
+}
+function sync(){
+ clearTimeout(timer);rev++;selected=recommended=null;$('hint-text').textContent='';
+ if(mode==='solo')save();else $('save-status').textContent=count+'인 · '+(mode==='local'?'기기 공유':'방장');
+ if(mode==='host')links.forEach((c,j)=>c.send(snapshot(j+1)));
+ let t=target();
+ if(mode==='local'&&t!=null&&t!==me){
+ me=t;locked=true;$('hand').replaceChildren();$('melds').replaceChildren();$('waits').textContent='';$('selection').textContent='';$('drawn').textContent='';$('discard').hidden=true;$('claim-actions').replaceChildren();$('status').textContent='다음 사람에게 넘겨주세요';
+ open('<h2>'+names[t]+' 차례</h2><p>기기를 건네고 본인만 눌러 주세요.</p><button class="primary" id="reveal">내 손패 보기</button>');$('reveal').onclick=()=>{locked=false;close()};return}
+ render();schedule()
+}
+function schedule(){clearTimeout(timer);if(!paused&&mode!=='guest'&&state.phase!=='over'&&target()==null)timer=setTimeout(advance,620)}
+function advance(){
+ if(paused||mode==='guest'||target()!=null)return;
+ let i=state.turn;
+ if(state.phase==='draw'){M.draw(state)}
+ else if(state.phase==='discard'){if(M.canTsumo(state,i))M.doTsumo(state,i);else drop(i,M.aiDiscard(state,i))}
+ else if(state.phase==='claim'){let p=M.settleClaim(state,votes,count);votes={};if(p)note(names[p.seat]+' · '+(p.type==='ron'?'승리':'묶음 가져오기'))}
+ sync()
+}
+function drop(i,k){M.discard(state,i,k);note(names[i]+' · '+M.kindName(k)+' 버림');S.play('discard',k,i)}
+function move(i,a){
+ if(!a||a.rev!==rev||i!==target()||!ready)return;
+ if(state.phase==='claim'){
+ let o=state.claim.offers.find(o=>o.seat===i),v=a.v;
+ if(v!==null&&!(v?.type==='ron'&&o.ron||v?.type==='pon'&&o.pon||v?.type==='chi'&&o.chi.some(p=>JSON.stringify(p)===JSON.stringify(v.tiles))))return;
+ votes[i]=v
+ }else if(a.win&&M.canTsumo(state,i))M.doTsumo(state,i);
+ else if(Number.isInteger(a.k)&&state.hands[i].includes(a.k))drop(i,a.k);else return;
+ sync()
+}
+function send(a){a.rev=rev;if(mode==='guest')up.send(a);else move(me,a)}
+function discard(){if(selected!=null)send({k:state.hands[me][selected]})}
+function claim(v){send({v})}
+function fresh(){if(mode==='guest')return;votes={};if(mode==='local'&&state)me=3;state=M.newGame(crypto.getRandomValues(new Uint32Array(1))[0],state);M.draw(state);note(count+'인 · '+state.round+'판 시작');sync()}
+function render(){feedback();if(mode==='local')$('save-status').textContent=names[me]+' 손패';let human=state.turn===me&&state.phase==='discard',offer=state.phase==='claim'?state.claim.offers.find(o=>o.seat===me&&target()===me):null,over=state.phase==='over';$('wall').innerHTML=`${state.wall.length}<small> 남은 패</small>`;$('round').textContent=`${state.round}번째 판`;$('turn-label').textContent=over?'이번 판 종료':offer?'가져올 수 있는 패가 있어요':human?'내 차례 · 패 하나를 선택하세요':`${names[state.turn]}의 차례`;
+ $('seats').innerHTML=[2,3,1,0].map(i=>(i+me)%4).map((s,j)=>`<div class="seat ${['top','left','right','bottom'][j]} ${state.turn===s?'active':''}"><div class="seat-label">${names[s]} <small>${state.points[s].toLocaleString()}점 · ${state.hands[s].length}장</small></div><div class="backs" aria-label="숨겨진 손패 ${state.hands[s].length}장">${Array.from({length:state.hands[s].length},()=>'<span class="back"></span>').join('')}</div><div class="seat-meld">${state.melds[s].map(m=>m.tiles.map(M.kindTag).join('·')).join(' / ')}</div></div>`).join('');
  let recent=state.discards.flatMap((a,s)=>a.map((x,i)=>({k:x.kind,s,i})));let ld=state.lastDiscard;let show=ld?state.discards[ld.seat].slice(-4).map(x=>x.kind):[];$('river').className='river';$('river').innerHTML=show.length?`<span class="river-label">${names[ld.seat]} · 최근 버린 패</span>${show.map(mini).join('')}`:'';
  $('status').textContent=over?'결과에서 완성한 모양과 점수를 확인하세요.':offer?`${names[state.claim.from]}의 ${M.kindName(state.claim.kind)} · 가져오거나 넘어가세요.`:human?`새 패 ${state.drawnKind===null?'없음 · 가져온 묶음 이후':M.kindName(state.drawnKind)} · 하나를 버리세요.`:`${names[state.turn]}가 생각하고 있습니다…`;
  $('coach-text').textContent=over?'한 판을 마쳤습니다. 완성된 손패와 보너스를 돌아보세요.':offer?'버려진 패로 묶음을 만들 수 있어요. 가져오면 묶음이 공개되며, 이후 손패 하나를 버립니다.':human?'같은 패, 같은 악기의 연속 숫자를 남겨보세요. 추천은 참고용이며 최선의 승리를 보장하지는 않아요.':'상대 차례입니다. 가져올 패가 나오면 선택 버튼을 보여드릴게요.';
- $('hand-count').textContent=`${state.hands[0].length}장`;$('drawn').textContent=state.drawnKind!==null&&state.turn===0?`방금 받은 패 · ${M.kindName(state.drawnKind)}`:'내 패를 천천히 살펴보세요';$('hand').innerHTML=state.hands[0].map((k,i)=>tile(k,i,!human||paused)).join('');
- $('melds').innerHTML=state.melds[0].map(m=>`<span class="meld-group">공개 묶음 · ${m.tiles.map(M.kindName).join(' / ')}</span>`).join('');
- $('discard').hidden=!!offer||over;$('discard').disabled=!human||selected===null||paused;$('discard').textContent=selected===null?'버릴 패를 고르세요':`${M.kindName(state.hands[0][selected])} 버리기`;$('selection').textContent=selected===null?'패를 누르면 위로 올라옵니다. 이름을 확인하고 버리세요.':`${M.kindName(state.hands[0][selected])} 선택됨 · 버리기 전에는 바꿀 수 있어요.`;
+ $('hand-count').textContent=`${state.hands[me].length}장`;$('drawn').textContent=state.drawnKind!==null&&state.turn===me?`방금 받은 패 · ${M.kindName(state.drawnKind)}`:'내 패를 천천히 살펴보세요';$('hand').innerHTML=state.hands[me].map((k,i)=>tile(k,i,!human||paused)).join('');
+ $('melds').innerHTML=state.melds[me].map(m=>`<span class="meld-group">공개 묶음 · ${m.tiles.map(M.kindName).join(' / ')}</span>`).join('');
+ $('discard').hidden=!!offer||over;$('discard').disabled=!human||selected===null||paused;$('discard').textContent=selected===null?'버릴 패를 고르세요':`${M.kindName(state.hands[me][selected])} 버리기`;$('selection').textContent=selected===null?'패를 누르면 위로 올라옵니다. 이름을 확인하고 버리세요.':`${M.kindName(state.hands[me][selected])} 선택됨 · 버리기 전에는 바꿀 수 있어요.`;
  $('claim-actions').innerHTML='';function action(label,fn,primary=false){let b=document.createElement('button');b.textContent=label;if(primary)b.className='primary';b.onclick=fn;$('claim-actions').append(b)}
  if(offer){if(offer.ron)action('남 패로 이기기',()=>claim({type:'ron'}),true);if(offer.pon)action('같은 짝 가져오기',()=>claim({type:'pon'}));offer.chi.forEach(pair=>action(`순서 짝 · ${pair.map(M.kindTag).join(' + ')}`,()=>claim({type:'chi',tiles:pair})));action('가져오지 않고 계속',()=>claim(null));}
- if(human&&M.canTsumo(state,0))action('직접 뽑아 이기기',()=>{M.doTsumo(state,0);note('나 · 직접 뽑아 승리');render();save()},true);
- if(over)action('이번 판 결과 보기',showResult,true);
- $('hint').disabled=!human||paused;$('log').replaceChildren(...state.log.slice(-12).reverse().map(t=>{let li=document.createElement('li');li.textContent=t;return li}));let waits=[];if(human&&selected!==null){let h=state.hands[0].slice();h.splice(selected,1);waits=M.tenpaiWaits(h,state.melds[0].length)}else if(state.hands[0].length%3===1)waits=M.tenpaiWaits(state.hands[0],state.melds[0].length);$('waits').textContent=waits.length?`마지막 한 장 후보 · ${waits.map(M.kindName).join(', ')}${human?' (선택한 패를 버린 뒤 기준)':''}`:'';
+ if(human&&M.canTsumo(state,me))action('직접 뽑아 이기기',()=>{send({win:true})},true);
+ if(state.phase==='claim'&&!offer)$('status').textContent='다른 참가자의 선택을 기다리는 중…';if(over)action('이번 판 결과 보기',showResult,true);
+ $('hint').disabled=!human||paused;$('log').replaceChildren(...state.log.slice(-12).reverse().map(t=>{let li=document.createElement('li');li.textContent=t;return li}));let waits=[];if(human&&selected!==null){let h=state.hands[me].slice();h.splice(selected,1);waits=M.tenpaiWaits(h,state.melds[me].length)}else if(state.hands[me].length%3===1)waits=M.tenpaiWaits(state.hands[me],state.melds[me].length);$('waits').textContent=waits.length?`마지막 한 장 후보 · ${waits.map(M.kindName).join(', ')}${human?' (선택한 패를 버린 뒤 기준)':''}`:'';
 }
-function choose(i){if(paused||state.turn!==0||state.phase!=='discard')return;selected=i;S.play('select',state.hands[0][i]);render();$('hand').children[i]?.focus({preventScroll:true})}
-function showHint(){if(state.turn!==0||state.phase!=='discard')return;S.play('hint');let k=M.aiDiscard(state,0);recommended=state.hands[0].lastIndexOf(k);let h=state.hands[0].slice();h.splice(recommended,1);let c=M.countsOf(h),sh=M.shanten(c,state.melds[0].length),waits=M.tenpaiWaits(h,state.melds[0].length);$('hint-text').textContent=`추천 · ${M.kindName(k)}. ${waits.length?'이 패를 버리면 '+waits.map(M.kindName).join(', ')+'로 완성할 수 있어요.':'버린 뒤 묶음 완성까지의 거리가 짧아지는 후보입니다. 같은 거리에서는 이어질 수 있는 패의 수를 비교했어요.'} 자동으로 버리지는 않습니다.`;render()}
+function choose(i){if(paused||state.turn!==me||state.phase!=='discard')return;selected=i;S.play('select',state.hands[me][i]);render();$('hand').children[i]?.focus({preventScroll:true})}
+function showHint(){if(state.turn!==me||state.phase!=='discard')return;S.play('hint');let k=M.aiDiscard(state,me);recommended=state.hands[me].lastIndexOf(k);let h=state.hands[me].slice();h.splice(recommended,1);let c=M.countsOf(h),sh=M.shanten(c,state.melds[me].length),waits=M.tenpaiWaits(h,state.melds[me].length);$('hint-text').textContent=`추천 · ${M.kindName(k)}. ${waits.length?'이 패를 버리면 '+waits.map(M.kindName).join(', ')+'로 완성할 수 있어요.':'버린 뒤 묶음 완성까지의 거리가 짧아지는 후보입니다. 같은 거리에서는 이어질 수 있는 패의 수를 비교했어요.'} 자동으로 버리지는 않습니다.`;render()}
 function open(content){S.stop();paused=true;clearTimeout(timer);$('modal-content').innerHTML=content;if(!$('modal').open)$('modal').showModal();}
-function close(){let v=$('modal').querySelector('video');if(v)v.pause();$('modal').close();paused=false;render();schedule()}
+function close(){if(locked)return;let v=$('modal').querySelector('video');if(v)v.pause();$('modal').close();paused=false;render();schedule()}
 function guide(i=0){stepIndex=i;open(`<p class="eyebrow">처음 배우기 · ${i+1} / ${steps.length}</p><div class="steps">${steps.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div><h2 id="modal-title">${steps[i].title}</h2><div class="example">${steps[i].tiles.map(k=>tile(k,-1,true)).join('')}</div><p>${steps[i].text}</p><div class="modal-actions"><button id="guide-close">게임으로 돌아가기</button>${i?'<button id="guide-prev">이전</button>':''}<button class="primary" id="guide-next">${i===steps.length-1?'한 판 시작':'다음 단계 →'}</button></div>`);$('guide-close').onclick=close;if(i)$('guide-prev').onclick=()=>guide(i-1);$('guide-next').onclick=()=>i===steps.length-1?close():guide(i+1)}
 function showRules(){open(`<p class="eyebrow">HOW TO PLAY</p><h2 id="modal-title">풍류짝 쉬운 규칙</h2><div class="rule-grid"><section><h3>① 14장으로 완성</h3><p>세 장 묶음 네 개 + 같은 패 두 장 한 쌍. 두 장씩 일곱 쌍도 가능합니다.</p><h3>② 묶음의 종류</h3><p>같은 패 세 장 또는 같은 악기의 연속 숫자 세 장입니다. 특별 패는 같은 것끼리만 묶어요.</p><h3>③ 내 차례</h3><p>새 패를 한 장 받고 버릴 패를 선택합니다. 선택 후 버리기 버튼을 눌러 확정합니다.</p></section><section><h3>④ 남의 패 가져오기</h3><p>같은 패 두 장을 가지고 있으면 같은 짝을 만들 수 있어요. 순서 짝은 내 직전 차례 사람에게서만 가져옵니다. 승리·같은 짝·순서 짝 순으로 우선하며, 동률이면 버린 사람 다음 차례부터 가까운 사람이 우선합니다.</p><h3>⑤ 승리와 점수</h3><p>직접 뽑아 이기면 세 명에게 나누어 받고, 남 패로 이기면 버린 사람에게 받습니다. 보너스 합계 1/2/3/4/5/6/7/8단계 이상은 1천/2천/4천/8천/1만2천/1만6천/2만4천/3만2천점입니다. 직접 뽑기의 실제 합계는 100점 단위 분배로 달라질 수 있어요.</p></section></div><div class="score-list">보너스: 직접 뽑기 +1 · 내 손으로만 완성 +1 · 순서 짝 모음 +1 · 같은 짝만 +2 · 가운데 숫자만 +1 · 태극·무궁화·해 세 장 각각 +1 · 한 악기만 +5 · 한 악기+특별 +2 · 사물합주 +2 · 일곱 쌍 +2. 조합에 따라 적용되며 최고 점수 조합을 사용합니다.</div><div class="modal-actions"><button class="primary" id="modal-close">확인했어요</button></div>`);$('modal-close').onclick=close}
-function showResult(){let r=state.result;if(!r)return;open(`<p class="eyebrow">ROUND COMPLETE</p><h2 id="modal-title">${r.type==='draw'?'이번 판은 무승부':r.winnerName+'의 합주 완성'}</h2><p>${r.type==='draw'?r.reason:(r.how==='tsumo'?'직접 뽑아 이겼습니다.':'남이 버린 패로 이겼습니다.')}</p>${r.type==='win'?`<div class="result-tiles">${r.hand.concat(...r.melds.map(m=>m.tiles)).map(k=>`<img src="${TILE_IMAGES[k]}" alt="${M.kindName(k)}">`).join('')}</div><div class="score-list">${r.yaku.map(y=>`${y.name} +${y.han}`).join('<br>')}<hr>보너스 ${r.han}단계 · 기준 ${r.score.toLocaleString()}점<br>${names.map((n,i)=>`${n} ${r.deltas[i]>0?'+':''}${r.deltas[i].toLocaleString()}점`).join(' / ')}</div>`:''}<div class="modal-actions"><button id="modal-close">게임판 보기</button><button class="primary" id="next-round">다음 판 시작 →</button></div>`);$('modal-close').onclick=close;$('next-round').onclick=()=>{close();fresh()}}
+function showResult(){let r=state.result;if(!r)return;open(`<p class="eyebrow">ROUND COMPLETE</p><h2 id="modal-title">${r.type==='draw'?'이번 판은 무승부':r.winnerName+'의 합주 완성'}</h2><p>${r.type==='draw'?r.reason:(r.how==='tsumo'?'직접 뽑아 이겼습니다.':'남이 버린 패로 이겼습니다.')}</p>${r.type==='win'?`<div class="result-tiles">${r.hand.concat(...r.melds.map(m=>m.tiles)).map(k=>`<img src="${TILE_IMAGES[k]}" alt="${M.kindName(k)}">`).join('')}</div><div class="score-list">${r.yaku.map(y=>`${y.name} +${y.han}`).join('<br>')}<hr>보너스 ${r.han}단계 · 기준 ${r.score.toLocaleString()}점<br>${names.map((n,i)=>`${n} ${r.deltas[i]>0?'+':''}${r.deltas[i].toLocaleString()}점`).join(' / ')}</div>`:''}<div class="modal-actions"><button id="modal-close">게임판 보기</button><button class="primary" id="next-round">다음 판 시작 →</button></div>`);$('modal-close').onclick=close;$('next-round').hidden=mode==='guest';$('next-round').onclick=()=>{close();fresh()}}
 function showVideo(){open(`<p class="eyebrow">VIDEO GUIDE</p><h2 id="modal-title">영상으로 배우는 풍류짝</h2><video controls playsinline preload="metadata" poster="guide-poster.jpg"><source src="풍류짝_3D_사용설명서.mp4" type="video/mp4"><track kind="captions" src="guide.vtt" srclang="ko" label="한국어" default></video><p class="video-fallback">한국어 음성과 화면 자막이 포함된 설명서입니다. 영상이 열리지 않으면 배포 폴더의 <a href="풍류짝_3D_사용설명서.mp4" target="_blank">MP4 파일</a>을 직접 열어주세요.</p><div class="modal-actions"><button class="primary" id="modal-close">게임으로 돌아가기</button></div>`);$('modal-close').onclick=close}
-$('hand').onclick=e=>{let b=e.target.closest('[data-index]');if(b&&!b.disabled)choose(+b.dataset.index)};$('hand').onkeydown=e=>{let b=e.target.closest('[data-index]');if(!b)return;let i=+b.dataset.index;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();let next=(i+(e.key==='ArrowRight'?1:-1)+state.hands[0].length)%state.hands[0].length;$('hand').children[next].focus()}if(e.key==='Escape'){selected=null;render()}};
+$('hand').onclick=e=>{let b=e.target.closest('[data-index]');if(b&&!b.disabled)choose(+b.dataset.index)};$('hand').onkeydown=e=>{let b=e.target.closest('[data-index]');if(!b)return;let i=+b.dataset.index;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();let next=(i+(e.key==='ArrowRight'?1:-1)+state.hands[me].length)%state.hands[me].length;$('hand').children[next].focus()}if(e.key==='Escape'){selected=null;render()}};
 $('discard').onclick=discard;$('hint').onclick=showHint;$('learn').onclick=()=>guide();$('rules').onclick=showRules;$('video').onclick=showVideo;$('new').onclick=()=>{open('<p class="eyebrow">NEW ROUND</p><h2 id="modal-title">새 판을 시작할까요?</h2><p>현재 손패와 진행은 초기화되고 누적 점수는 이어집니다.</p><div class="modal-actions"><button id="cancel-new">계속하기</button><button class="primary" id="confirm-new">새 판 시작</button></div>');$('cancel-new').onclick=close;$('confirm-new').onclick=()=>{close();fresh()}};
 $('sound').onclick=()=>S.toggle();$('volume').oninput=e=>S.setVolume(+e.target.value/100);$('sound-preview').onclick=()=>{if(!S.enabled)S.toggle();S.play('preview');};S.update();$('angle').oninput=e=>{document.documentElement.style.setProperty('--angle',e.target.value+'deg');document.body.classList.remove('flat');$('flat').textContent='평면 보기';$('flat').setAttribute('aria-pressed','false')};$('flat').onclick=()=>{let flat=document.body.classList.toggle('flat');$('flat').textContent=flat?'입체 보기':'평면 보기';$('flat').setAttribute('aria-pressed',String(flat))};$('modal').addEventListener('cancel',e=>{e.preventDefault();close()});
-state=load();if(state){render();schedule()}else{fresh();if(!new URLSearchParams(location.search).has('capture'))guide()}
+function setup(){
+ if(mode!=='guest'&&!$('restartGame')){let btn=document.createElement('button');btn.id='restartGame';btn.textContent='새 판';btn.onclick=()=>{if(confirm('현재 판을 끝내고 새로 시작할까요?'))fresh()};$('new').after(btn)}
+ names.forEach((_,i)=>names[i]=i<count?'참가자 '+(i+1):'컴퓨터 '+(i-count+1));
+ $('new').textContent='인원 변경';$('new').onclick=()=>{if(confirm('현재 대국을 종료하고 인원 선택으로 돌아갈까요?'))location.assign(location.pathname)};
+ $('save-status').textContent=count+'인 대국 · 나는 '+names[me];
+}
+function start(m,n){mode=m;count=n;setup();ready=true;locked=false;$('modal').close();paused=false;state=m==='solo'?load():null;if(state)sync();else fresh()}
+function fail(msg){ready=false;locked=true;open('<h2>'+msg+'</h2><p>인터넷 연결을 확인하고 방을 다시 만들어 주세요.</p><button onclick="location.href=location.pathname">처음으로</button>')}
+function online(code,n){
+ mode=code?'guest':'host';count=n;let id=code||Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');
+ open('<h2>각자 기기로 대국</h2><p id="net">연결 중…</p><div id="invite"></div><button onclick="location.href=location.pathname">나가기</button>');
+ let script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';script.onerror=()=>fail('연결 모듈을 불러오지 못했습니다');
+ let timeout=setTimeout(()=>{if(!ready&&$('net'))fail('연결 시간 초과')},30000);
+ script.onload=()=>{
+ peer=code?new Peer():new Peer('pj-'+id);
+ peer.on('error',()=>fail('방에 연결할 수 없습니다'));
+ peer.on('open',()=>{
+ if(code){
+ up=peer.connect('pj-'+id,{reliable:true});up.on('close',()=>fail('방장과 연결이 끊겼습니다'));up.on('error',()=>fail('접속 오류'));
+ up.on('data',d=>{if(d.full)return fail('이미 찬 방입니다');clearTimeout(timeout);me=d.i;state=d.p;rev=d.rev;count=d.count;selected=recommended=null;$('hint-text').textContent='';
+ if(!ready){setup();ready=true;locked=paused=false;$('modal').close()}
+ else if($('next-round')&&state.phase!=='over'){$('modal').close();paused=false}
+ render()});return}
+ clearTimeout(timeout);let url=location.protocol==='file:'?id:location.href.split(/[?#]/)[0]+'?room='+id;
+ $('net').textContent='1 / '+n+'명 · 모두 들어오면 자동 시작';
+ $('invite').innerHTML='<p>친구에게 아래 초대 주소 또는 코드를 보내세요. 파일로 실행한 친구는 같은 파일에서 코드를 입력하세요. 방장은 이 화면을 열어 두세요.</p><input readonly style="width:95%;padding:10px"><p><button class="primary" id="copyRoom">초대 복사</button></p>';
+ let input=$('invite').querySelector('input');input.value=url;$('copyRoom').onclick=async()=>{input.select();try{await navigator.clipboard.writeText(url);$('copyRoom').textContent='복사 완료'}catch{document.execCommand('copy')}};
+ });
+ if(!code)peer.on('connection',c=>c.on('open',()=>{
+ if(ready||links.length>=n-1){c.send({full:true});return}
+ let i=links.push(c);c.on('data',a=>{if(ready)move(i,a)});c.on('close',()=>fail('참가자 연결이 끊겼습니다'));c.on('error',()=>fail('참가자 연결 오류'));
+ $('net').textContent=(i+1)+' / '+n+'명 입장';if(i===n-1)start('host',n)
+ }))
+ };document.head.append(script)
+}
+function lobby(){
+ locked=true;let code=new URLSearchParams(location.search).get('room');if(/^[a-f0-9]{16}$/.test(code))return online(code,1);
+ open('<p class="eyebrow">PUNGRYU · 3D</p><h2>풍류짝 3D</h2><p>몇 명이 함께하시나요?</p><div class="modal-actions" id="nums">'+[1,2,3,4].map(n=>'<button style="flex:1" data-n="'+n+'">'+n+'인</button>').join('')+'</div><p id="desc"></p><div class="modal-actions"><button class="primary" id="same"></button><button id="netStart">각자 기기 · 방 만들기</button></div><p><input id="roomCode" placeholder="받은 초대 코드 또는 주소" style="padding:9px;width:60%"><button id="joinRoom">입장</button></p><p><small>온라인은 인터넷 연결이 필요합니다. 방을 나가면 대국이 종료됩니다.</small></p>');
+ $('nums').querySelectorAll('button').forEach(b=>b.onclick=()=>{let n=+b.dataset.n;for(let a of $('nums').children)a.classList.toggle('primary',a===b);$('desc').textContent=n===4?'네 명이 함께 대국합니다.':'사람 '+n+'명 + 컴퓨터 '+(4-n)+'명';$('same').textContent=n===1?(load()?'혼자 이어하기':'혼자 시작'):'한 기기로 돌아가며 하기';$('same').onclick=()=>start(n===1?'solo':'local',n);$('netStart').hidden=n===1;$('netStart').onclick=()=>online(null,n)});
+ $('joinRoom').onclick=()=>{let c=$('roomCode').value.trim().split('room=').pop();if(/^[a-f0-9]{16}$/.test(c))online(c,1);else alert('초대 코드를 확인하세요')};$('nums').firstElementChild.click()
+}
+lobby()
 </script></body></html>
